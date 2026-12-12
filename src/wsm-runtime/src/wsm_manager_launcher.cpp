@@ -142,6 +142,17 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 g_controller->put_Bounds(bounds);
             }
             return 0;
+        // Keyboard focus belongs in the page, not in this frame window: without this a screen
+        // reader (NVDA, Narrator) finds nothing to read after switching back to WSM, and the
+        // keyboard does nothing until the page is clicked (#187).
+        case WM_SETFOCUS:
+            if (g_controller) g_controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+            return 0;
+        // The WebView places its accessibility tree and IME windows by where this window is.
+        case WM_MOVE:
+        case WM_MOVING:
+            if (g_controller) g_controller->NotifyParentWindowPositionChanged();
+            return DefWindowProcW(hwnd, msg, wParam, lParam);
         case WM_GETMINMAXINFO: {
             auto* mmi = reinterpret_cast<MINMAXINFO*>(lParam);
             mmi->ptMinTrackSize.x = 960;
@@ -229,6 +240,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
                             RECT bounds{};
                             GetClientRect(hwnd, &bounds);
                             g_controller->put_Bounds(bounds);
+                            // The window was shown before the WebView existed, so it holds focus.
+                            if (GetFocus() == hwnd) g_controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
                             // Transparent WebView so the window's Mica backdrop shows through.
                             ComPtr<ICoreWebView2Controller2> c2;
                             if (SUCCEEDED(g_controller.As(&c2))) c2->put_DefaultBackgroundColor({0, 0, 0, 0});

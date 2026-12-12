@@ -214,6 +214,18 @@ The macOS runtime needs to start after a full shutdown. Opening an app while it 
 
 WSM creates the macOS user `wsm` with a random password and signs in automatically. When a Mac app asks for an administrator password, open WSM's **Settings > Runtime password** and select **Show**; you can change it there too.
 
+### Which keys are Command, Option and Control?
+
+So that the usual shortcuts (Ctrl+C, Ctrl+S, Ctrl+Z …) do what a Windows user expects, WSM sends:
+
+| Windows key | macOS key |
+| --- | --- |
+| Ctrl | Command (⌘) |
+| Alt | Option (⌥) |
+| Windows key | Control (⌃) |
+
+For example, VoiceOver, macOS's screen reader, turns on with Command+F5: press **Ctrl+F5** in a Mac app window (on many laptops **Ctrl+Fn+F5**). Windows keeps some Windows-key shortcuts for itself, such as Win+L, so those never reach macOS.
+
 ### Does it run on Windows 10?
 
 Yes, Windows 10 21H2 or newer (and Windows 11), with Windows Hypervisor Platform turned on.
