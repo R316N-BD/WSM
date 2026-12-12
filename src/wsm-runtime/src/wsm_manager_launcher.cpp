@@ -10,6 +10,7 @@
 #include <wrl.h>
 #include <WebView2.h>
 
+#include "wsm/api_token.hpp"
 #include "wsm/paths.hpp"
 #include "wsm/runtime_password.hpp"
 
@@ -94,8 +95,9 @@ void wake_runtime() {
         addr.sin_port = htons(17421);
         inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
         if (connect(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0) {
-            const char req[] = "POST /api/vm/start HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-            send(s, req, static_cast<int>(sizeof(req) - 1), 0);
+            const std::string req = "POST /api/vm/start HTTP/1.1\r\nHost: 127.0.0.1\r\n" + wsm::runtime::api_token_header_line() +
+                                    "Content-Length: 0\r\nConnection: close\r\n\r\n";
+            send(s, req.c_str(), static_cast<int>(req.size()), 0);
             char buf[512];
             while (recv(s, buf, sizeof(buf), 0) > 0) {}
         }
@@ -234,6 +236,11 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
                             if (SUCCEEDED(g_controller.As(&c2))) c2->put_DefaultBackgroundColor({0, 0, 0, 0});
                             const bool ready = std::filesystem::exists(wsm::core::resolve_wsm_root() + "\\runtime\\config\\runtime-ready.json");
                             std::wstring url = ready ? L"http://127.0.0.1:17421/" : L"http://127.0.0.1:17421/setup";
+                            // wsmd swaps ?wsm_auth= for a cookie in this WebView only and redirects to
+                            // the same page without it (see api_auth.hpp). The token is hex, safe in a URL.
+                            const std::string api_token = wsm::runtime::read_api_token();
+                            if (!api_token.empty())
+                                url += L"?" + utf8_to_wide(wsm::runtime::kApiBootstrapParam) + L"=" + utf8_to_wide(api_token);
                             if (ready && wcsstr(GetCommandLineW(), L"--settings")) url += L"#settings";
                             // Drag and drop: the page posts dropped files ("install"); a web page
                             // can't see file paths, so the host reads them and hands them back.

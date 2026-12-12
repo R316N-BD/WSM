@@ -302,14 +302,15 @@ begin
   end;
 end;
 
-// Files WSM keeps outside its folder: per-account copies of the runtime's SSH key, the streamed
-// frame and update downloads in %TEMP%, diagnostic report copies there.
+// Files WSM keeps outside its folder: per-account copies of the runtime's SSH key, the local API
+// token, the streamed frame and update downloads in %TEMP%, diagnostic report copies there.
 procedure RemoveFilesOutsideApp;
 var
   F: TFindRec;
   Temp: String;
 begin
   DelTree(ExpandConstant('{localappdata}\WSM\ssh'), True, True, True);
+  DelTree(ExpandConstant('{localappdata}\WSM\api'), True, True, True);
   DeleteFile(ExpandConstant('{localappdata}\WSM\root.txt'));
   RemoveDir(ExpandConstant('{localappdata}\WSM'));
   Temp := AddBackslash(GetEnv('TEMP'));

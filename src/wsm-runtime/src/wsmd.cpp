@@ -28,6 +28,7 @@
 #include "wsm/macos27_build_runner.hpp"
 #include "wsm/setup_messages.hpp"
 #include "wsm/graphics_fallback.hpp"
+#include "wsm/api_token.hpp"
 #include <shobjidl.h>
 
 #include <winsock2.h>
@@ -260,9 +261,8 @@ std::string http_response(int code, const std::string& status, const std::string
     std::ostringstream oss;
     oss << "HTTP/1.1 " << code << " " << status << "\r\n"
         << "Content-Type: " << content_type << "\r\n"
-        << "Access-Control-Allow-Origin: *\r\n"
-        << "Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\n"
-        << "Access-Control-Allow-Headers: Content-Type\r\n"
+        // No Access-Control-Allow-* headers: only the WSM window's own pages (same origin) and
+        // WSM's programs use this API, and web pages must not read its answers.
         << "Content-Length: " << body.size() << "\r\n"
         << "Connection: close\r\n\r\n"
         << body;
@@ -1128,9 +1128,25 @@ int main() {
     addr.sin_port = htons(17421);
     inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
 
-    if (bind(listen_sock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 ||
-        listen(listen_sock, 16) != 0) {
+    if (bind(listen_sock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
         std::cerr << "[wsmd] Failed to bind 127.0.0.1:17421\n";
+        closesocket(listen_sock);
+        return 1;
+    }
+    // The port is ours (SO_EXCLUSIVEADDRUSE), so no other wsmd is using the token. Have it ready
+    // before listen(): a client that can connect can also read it.
+    std::string api_token;
+    {
+        std::string token_error;
+        if (!wsm::runtime::load_or_create_api_token(api_token, token_error)) {
+            std::cerr << "[wsmd] Can't prepare the API token: " << token_error << "\n";
+            closesocket(listen_sock);
+            return 1;
+        }
+        if (!token_error.empty()) std::cerr << "[wsmd] " << token_error << "\n";
+    }
+    if (listen(listen_sock, 16) != 0) {
+        std::cerr << "[wsmd] Failed to listen on 127.0.0.1:17421\n";
         closesocket(listen_sock);
         return 1;
     }
@@ -1208,8 +1224,25 @@ int main() {
         std::istringstream iss(req);
         std::string method, path, query;
         iss >> method >> path;
-        std::unique_lock<std::mutex> apps_lock(apps_mu);
         if (auto q = path.find('?'); q != std::string::npos) { query = path.substr(q + 1); path = path.substr(0, q); }
+
+        // Every request must be addressed to loopback and carry the API token (api_auth.hpp).
+        // Checked before any route and before taking locks, so a refused caller costs nothing.
+        const auto access = wsm::runtime::check_api_request(req, method, path, query, api_token, 17421);
+        if (access != wsm::runtime::ApiAccess::Allowed) {
+            std::string refusal;
+            if (access == wsm::runtime::ApiAccess::Bootstrap)
+                refusal = wsm::runtime::api_bootstrap_response(path, api_token);
+            else if (access == wsm::runtime::ApiAccess::BadHost)
+                refusal = http_response(403, "Forbidden", "{\"error\":\"forbidden\"}");
+            else
+                refusal = http_response(401, "Unauthorized", "{\"error\":\"unauthorized\"}");
+            send(client, refusal.c_str(), static_cast<int>(refusal.size()), 0);
+            closesocket(client);
+            continue;
+        }
+
+        std::unique_lock<std::mutex> apps_lock(apps_mu);
 
         std::string resp;
         std::lock_guard<std::mutex> lock(api_mutex);

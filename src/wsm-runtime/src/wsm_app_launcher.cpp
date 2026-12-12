@@ -13,6 +13,8 @@
 #include <shellapi.h>
 #include <commctrl.h>
 
+#include "wsm/api_token.hpp"
+
 #include <filesystem>
 #include <string>
 
@@ -58,7 +60,8 @@ std::string post(const std::string& path, const std::string& body) {
     if (s == INVALID_SOCKET) return {};
     DWORD to = 60000;
     setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&to), sizeof(to));
-    std::string req = "POST " + path + " HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: text/plain\r\nContent-Length: " +
+    std::string req = "POST " + path + " HTTP/1.1\r\nHost: 127.0.0.1\r\n" + wsm::runtime::api_token_header_line() +
+                      "Content-Type: text/plain\r\nContent-Length: " +
                       std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body;
     send(s, req.data(), static_cast<int>(req.size()), 0);
     std::string resp; char buf[4096]; int n;
@@ -94,7 +97,8 @@ std::string get(const std::string& path) {
     if (s == INVALID_SOCKET) return {};
     DWORD to = 10000;
     setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&to), sizeof(to));
-    std::string req = "GET " + path + " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
+    std::string req = "GET " + path + " HTTP/1.1\r\nHost: 127.0.0.1\r\n" + wsm::runtime::api_token_header_line() +
+                      "Connection: close\r\n\r\n";
     send(s, req.data(), static_cast<int>(req.size()), 0);
     std::string resp; char buf[4096]; int n;
     while ((n = recv(s, buf, sizeof(buf), 0)) > 0) resp.append(buf, n);
