@@ -557,13 +557,18 @@ $("res-apply").onclick = async () => {
   } else toast("Saved.");
 };
 
-// ---------- Mac screen size (#165) ----------
-const DISPLAY_SIZES = [
-  ["1920x1080", "1920 × 1080 (default)"],
-  ["2560x1440", "2560 × 1440"],
-  ["3200x1800", "3200 × 1800"],
-  ["3840x2160", "3840 × 2160 — sharp (Retina) on 4K screens"],
-];
+// ---------- Mac screen size (#165, #221) ----------
+// wsmd sends the sizes it accepts (display_sizes.hpp): 16:9, 16:10 and, when the virtual GPU can
+// show it exactly, this PC's own screen ("match"). This list is only for an older wsmd.
+const DISPLAY_SIZES = ["1920x1080", "2560x1440", "3200x1800", "3840x2160"];
+function displaySizeLabel(value, host) {
+  const [w, h] = value.split("x").map(Number);
+  const text = `${w} × ${h}`;
+  if (value === host) return `${text} — this PC's screen`;
+  if (value === "1920x1080") return `${text} (default)`;
+  if (value === "3840x2160") return `${text} — sharp (Retina) on 4K screens`;
+  return w * 10 === h * 16 ? `${text} (16:10)` : text;
+}
 let displayLoaded = null;
 async function refreshDisplay() {
   let d;
@@ -572,8 +577,11 @@ async function refreshDisplay() {
   displayLoaded = d;
   const sel = $("display-size");
   sel.replaceChildren();
-  const sizes = DISPLAY_SIZES.some(([v]) => v === d.resolution) ? DISPLAY_SIZES : [[d.resolution, d.resolution.replace("x", " × ")], ...DISPLAY_SIZES];
-  sizes.forEach(([v, label]) => { const o = document.createElement("option"); o.value = v; o.textContent = label; sel.appendChild(o); });
+  const offered = Array.isArray(d.sizes) && d.sizes.length ? d.sizes : DISPLAY_SIZES;
+  const host = d.host_width ? `${d.host_width}x${d.host_height}` : "";
+  // A size saved some other way stays visible (first) so the menu shows what is in use.
+  const sizes = offered.includes(d.resolution) ? offered : [d.resolution, ...offered];
+  sizes.forEach((v) => { const o = document.createElement("option"); o.value = v; o.textContent = displaySizeLabel(v, host); sel.appendChild(o); });
   sel.value = d.resolution;
   $("display-apply").disabled = true;
   $("display-note").textContent = "The size of macOS' screen: Mac windows can be at most this big. " +

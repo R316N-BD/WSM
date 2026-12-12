@@ -28,6 +28,7 @@
 #include "wsm/macos27_build_runner.hpp"
 #include "wsm/setup_messages.hpp"
 #include "wsm/graphics_fallback.hpp"
+#include "wsm/display_sizes.hpp"
 #include <shobjidl.h>
 
 #include <winsock2.h>
@@ -1550,17 +1551,24 @@ int main() {
                 resp = http_response(400, "Bad Request", "{\"ok\":false,\"error\":\"" + json_escape_str(res_err) + "\"}");
             }
         } else if (method == "GET" && path == "/api/settings/display") {
-            // The Mac screen's size (#165). Mac windows can be at most this big, and macOS draws
-            // a sharp HiDPI desktop on its own from 3840 pixels wide.
+            // The Mac screen's size (#165, #221). Mac windows can be at most this big, and macOS
+            // draws a sharp HiDPI desktop on its own from 3840 pixels wide. "sizes" is every size
+            // offered on this PC (display_sizes.hpp); "match" is this PC's own screen, when offered.
             DEVMODEW dm{}; dm.dmSize = sizeof(dm);
             EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &dm);
+            const int hw = static_cast<int>(dm.dmPelsWidth), hh = static_cast<int>(dm.dmPelsHeight);
             resp = http_response(200, "OK", "{\"resolution\":\"" + runtime.display_resolution() + "\",\"host_width\":" +
-                                 std::to_string(dm.dmPelsWidth) + ",\"host_height\":" + std::to_string(dm.dmPelsHeight) + "}");
+                                 std::to_string(hw) + ",\"host_height\":" + std::to_string(hh) +
+                                 ",\"sizes\":" + wsm::runtime::display_sizes_json(hw, hh) +
+                                 ",\"match\":\"" + wsm::runtime::display_size_match(hw, hh) + "\"}");
         } else if (method == "POST" && path == "/api/settings/display") {
-            static const char* kSizes[] = {"1920x1080", "2560x1440", "3200x1800", "3840x2160"};
-            const std::string want = extract_http_body(req);
+            DEVMODEW dm{}; dm.dmSize = sizeof(dm);
+            EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &dm);
+            // Only a size built by display_sizes.hpp reaches reims-ctl's command line.
+            const std::string want = wsm::runtime::display_size_for_request(
+                extract_http_body(req), static_cast<int>(dm.dmPelsWidth), static_cast<int>(dm.dmPelsHeight));
             std::string disp_err;
-            if (std::find(std::begin(kSizes), std::end(kSizes), want) == std::end(kSizes)) disp_err = "Choose one of the listed screen sizes.";
+            if (want.empty()) disp_err = "Choose one of the listed screen sizes.";
             if (disp_err.empty() && runtime.set_display_resolution(want, disp_err)) {
                 const bool running = runtime.status().pid != 0;
                 resp = http_response(200, "OK", std::string("{\"ok\":true,\"restart_needed\":") + (running ? "true" : "false") + "}");
