@@ -38,7 +38,8 @@ fixup_app() {
     [[ -x "$bin" ]] || sudo chmod a+x "$a"/Contents/MacOS/* 2>/dev/null
     archs=$(lipo -archs "$bin" 2>/dev/null)
     if [[ -n "$archs" && "$archs" != *x86_64* ]]; then
-        echo "ERROR ${a:t:r} is built only for Apple silicon Macs ($archs) and can't run in WSM" >&2
+        # Many apps also offer an Intel or Universal download (#62, #220: VS Code); say so.
+        echo "ERROR ${a:t:r} is built only for Apple silicon Macs ($archs) and can't run in WSM. Download its Intel (x64) or Universal version instead" >&2
         return 2
     fi
     # Apple's own apps (Xcode: a 10 GB bundle whose deep check takes many minutes) are trusted
